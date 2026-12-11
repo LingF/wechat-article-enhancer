@@ -62,10 +62,12 @@ ${Array.from({ length: 12 }, (_, i) => `<p><img data-src="http://127.0.0.1:8898/
 </div>
 </div>
 <script>
+window.__waeCalls = [];
 window.chrome = {
   runtime: {
     id: 'e2e-harness',
     sendMessage: function (message) {
+      window.__waeCalls.push({ type: message && message.type, force: Boolean(message && message.force) });
       if (message && message.type === 'WAE_GET_SETTINGS') {
         return Promise.resolve({ ok: true, data: { baseURL: 'https://example.invalid/v1', model: 'e2e-model', hasKey: true, sidebarEnabled: true } });
       }

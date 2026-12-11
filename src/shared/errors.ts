@@ -11,6 +11,7 @@ export type ErrorCode =
   | 'E_BAD_JSON'
   | 'E_NO_CONTENT'
   | 'E_NO_IMAGE'
+  | 'E_DOWNLOAD'
   | 'E_STORAGE'
   | 'E_RENDER'
   | 'E_VALIDATION'
@@ -42,6 +43,7 @@ export const ERROR_TEXT: Record<ErrorCode, string> = {
   E_BAD_JSON: '模型返回的内容不是合法 JSON，本次生成已作废。',
   E_NO_CONTENT: '没有找到可分析的正文内容。',
   E_NO_IMAGE: '这篇文章里没有找到可看的插图。',
+  E_DOWNLOAD: '图片下载失败，请稍后重试。',
   E_STORAGE: '读取或写入本地存储失败。',
   E_RENDER: '分享图渲染超时，请重试。',
   E_VALIDATION: '设置项不合法，请检查地址与模型名。',

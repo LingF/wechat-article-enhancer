@@ -44,6 +44,13 @@ export interface PanelHandle {
 
 type ViewMode = 'toc' | 'share' | 'gallery';
 
+/** File System Access API 的最小形状（Chromium 专有，避免引入额外类型依赖）。 */
+interface FileSystemDirectoryHandleLike {
+  getFileHandle(name: string, options?: { create?: boolean }): Promise<{
+    createWritable(): Promise<{ write(data: Blob): Promise<void>; close(): Promise<void> }>;
+  }>;
+}
+
 const SVG = {
   picture:
     '<svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="14" rx="2.6"/><circle cx="8.6" cy="10" r="1.35"/><path d="M4.2 17.2l4.9-4.4 3.6 3 2.9-2.3 4.2 3.7"/></svg>',
@@ -53,6 +60,8 @@ const SVG = {
   copy: '<svg viewBox="0 0 24 24"><rect x="8.5" y="8.5" width="11" height="11" rx="2.2"/><path d="M15.5 5.5H7a2 2 0 0 0-2 2v8.5"/></svg>',
   download: '<svg viewBox="0 0 24 24"><path d="M12 4v10.5"/><path d="M8.2 11l3.8 3.8L15.8 11"/><path d="M4.5 19.5h15"/></svg>',
   prev: '<svg viewBox="0 0 24 24"><path d="M14.5 5.5L8 12l6.5 6.5"/></svg>',
+  refresh:
+    '<svg viewBox="0 0 24 24"><path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3"/><path d="M19.5 5.5V10H15"/></svg>',
   next: '<svg viewBox="0 0 24 24"><path d="M9.5 5.5L16 12l-6.5 6.5"/></svg>',
 } as const;
 
@@ -119,16 +128,21 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
   backBtn.type = 'button';
   backBtn.append(icon(SVG.back), el('span', '', '返回'));
 
-  // 图片态右上角：张数在左、视图名在右。
-  const viewTitle = el('span', 'wae-view-title');
-  const viewCount = el('span', 'wae-view-count');
-  const viewLabel = el('span', 'wae-view-label', '');
-  viewTitle.append(viewCount, viewLabel);
-
-  const headActions = el('div', 'wae-head-actions');
+  const headActions = el('div', 'wae-head-actions wae-browse-actions');
   const galleryBtn = iconButton(SVG.gallery, '图集', 'wae-gallery-btn');
-  const shareBtn = iconButton(SVG.picture, '分享图', 'wae-share-btn');
+  const shareBtn = iconButton(SVG.picture, '分享', 'wae-share-btn');
   headActions.append(galleryBtn, shareBtn);
+
+  // 图集态右上：张数 + 下载（把已生成的插图存到本地文件夹）
+  const galleryActions = el('div', 'wae-head-actions wae-gallery-actions');
+  const galleryCount = el('span', 'wae-gallery-count');
+  const downloadAllBtn = iconButton(SVG.download, '下载', 'wae-download-all');
+  galleryActions.append(galleryCount, downloadAllBtn);
+
+  // 分享图态右上：重新生成观点（对上一版不满意）
+  const shareHeadActions = el('div', 'wae-head-actions wae-share-actions');
+  const regenerateBtn = iconButton(SVG.refresh, '重写', 'wae-regenerate');
+  shareHeadActions.append(regenerateBtn);
 
   let toggle: HTMLButtonElement | null = null;
   if (hasToc) {
@@ -137,7 +151,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     headActions.append(toggle);
   }
 
-  head.append(headTitle, backBtn, viewTitle, headActions);
+  head.append(headTitle, backBtn, headActions, galleryActions, shareHeadActions);
 
   const body = el('div', 'wae-body');
 
@@ -254,7 +268,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     for (const button of [shareBtn, dockShare].filter((item): item is HTMLButtonElement => item !== null)) {
       button.disabled = value;
       button.classList.toggle('wae-busy', value);
-      labelOf(button).textContent = value ? '生成中' : button === dockShare ? '分享' : '分享图';
+      labelOf(button).textContent = value ? '生成中' : '分享';
     }
     void target;
   };
@@ -281,8 +295,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     // 折叠状态下面板主体是 display:none，舞台会得到 0 尺寸；先展开再滑入。
     if (collapsed) applyCollapsed(false);
     view = mode;
-    viewLabel.textContent = mode === 'gallery' ? '图集' : '分享图';
-    viewCount.textContent = mode === 'gallery' ? `${gallery?.length ?? 0} 张` : '';
+    if (mode === 'gallery') galleryCount.textContent = `${gallery?.length ?? 0} 张`;
     panel.hidden = false;
     panel.dataset.view = mode;
     // 先渲染一帧再切类，保证 transition 生效。
@@ -308,7 +321,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
   };
 
   /* -------- 分享图 -------- */
-  async function generate(): Promise<boolean> {
+  async function generate(force = false): Promise<boolean> {
     const contentRoot = document.querySelector<HTMLElement>(SEL.content) ?? options.contentRoot;
     const { text } = textForPrompt(contentRoot);
     if (!text.trim()) {
@@ -320,6 +333,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
       url: options.url,
       text,
       title: options.title,
+      force,
     });
     if (!response.ok) {
       summary = null;
@@ -489,7 +503,7 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     gallery = next;
     if (view === 'gallery') {
       updateGallery(next);
-      viewCount.textContent = `${next.length} 张`;
+      galleryCount.textContent = `${next.length} 张`;
     }
   };
 
@@ -519,6 +533,70 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     imageObserver = null;
     clearTimeout(syncTimer);
   };
+
+  /* -------- 下载整组插图 -------- */
+  const guessExt = (mime: string, url: string): string => {
+    if (mime.includes('png') || /wx_fmt=png/i.test(url)) return 'png';
+    if (mime.includes('webp') || /wx_fmt=webp/i.test(url)) return 'webp';
+    if (mime.includes('gif') || /wx_fmt=gif/i.test(url)) return 'gif';
+    return 'jpg';
+  };
+
+  async function runDownloadAll(): Promise<void> {
+    if (!gallery || gallery.length === 0) return;
+    const total = gallery.length;
+    const picker = (
+      window as unknown as {
+        showDirectoryPicker?: (options?: { mode?: string }) => Promise<FileSystemDirectoryHandleLike>;
+      }
+    ).showDirectoryPicker;
+
+    downloadAllBtn.disabled = true;
+    labelOf(downloadAllBtn).textContent = '下载中';
+    hideError();
+
+    try {
+      let dir: FileSystemDirectoryHandleLike | null = null;
+      if (picker) {
+        try {
+          dir = await picker.call(window, { mode: 'readwrite' });
+        } catch {
+          // 用户取消选择目录：直接中止，不要退回逐张弹下载。
+          labelOf(downloadAllBtn).textContent = '下载';
+          return;
+        }
+      }
+
+      let saved = 0;
+      for (let index = 0; index < total; index += 1) {
+        const image = gallery[index];
+        try {
+          const response = await fetch(image.src);
+          if (!response.ok) continue;
+          const blob = await response.blob();
+          const name = `${String(index + 1).padStart(2, '0')}.${guessExt(blob.type, image.src)}`;
+          if (dir) {
+            const handle = await dir.getFileHandle(name, { create: true });
+            const writable = await handle.createWritable();
+            await writable.write(blob);
+            await writable.close();
+          } else {
+            downloadBlob(blob, `公众号图集-${name}`);
+          }
+          saved += 1;
+        } catch {
+          // 单张失败不影响其它
+        }
+      }
+
+      flash(downloadAllBtn, saved > 0 ? `已存${saved}` : '失败', '下载');
+      if (saved === 0) showError('E_DOWNLOAD');
+    } finally {
+      downloadAllBtn.disabled = false;
+    }
+  }
+
+  downloadAllBtn.addEventListener('click', () => void runDownloadAll());
 
   /* -------- 放大查看（支持多图切换） -------- */
   const updateZoomChrome = () => {
@@ -662,6 +740,34 @@ export function createPanel(options: PanelOptions, initialCollapsed: boolean): P
     if (!poster) return;
     openZoom([{ src: poster.stillUrl, alt: '分享图' }], 0, frame);
   });
+
+  const runRegenerate = () => {
+    void (async () => {
+      if (busy) return;
+      busy = true;
+      regenerateBtn.disabled = true;
+      regenerateBtn.classList.add('wae-busy');
+      labelOf(regenerateBtn).textContent = '生成中';
+      hideError();
+      try {
+        const ok = await generate(true);
+        if (!ok) return;
+        await ensurePoster();
+        // 换一张新海报：旧 objectURL 已随 resetPoster 释放。
+        if (poster) frameImg.src = document.hidden ? poster.stillUrl : poster.animatedUrl;
+      } catch (error) {
+        const timeout = error instanceof Error && error.message === 'render-timeout';
+        showError('E_RENDER', timeout ? '分享图渲染超时，请重试。' : '分享图渲染失败，请重试。', runRegenerate);
+      } finally {
+        busy = false;
+        regenerateBtn.disabled = false;
+        regenerateBtn.classList.remove('wae-busy');
+        labelOf(regenerateBtn).textContent = '重写';
+      }
+    })();
+  };
+
+  regenerateBtn.addEventListener('click', runRegenerate);
 
   shareBtn.addEventListener('click', () => void runShare(shareBtn));
   dockShare?.addEventListener('click', () => void runShare(dockShare));

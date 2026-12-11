@@ -77,6 +77,8 @@ tests/          vitest + jsdom
 - **跟随页面补充**：图集打开期间用 `MutationObserver`（防抖 400ms）监听正文，新图自动补进网格并更新张数；关闭即断开，从不看图集的用户零开销。
 - **增量更新**：按 `data-src` 索引做 diff，已有格子原地保留（不重建、不重设 `src`、observer 复用），只插入新项、移除消失项——避免整片闪烁。
 - **放大**：多图左右切换（按钮 / `←` `→`）、`Esc` 关闭、FLIP 动画缩回对应缩略图。
+- **批量下载**：「N 张」旁边点「下载」→ 优先用 `showDirectoryPicker()` 让用户选目录，逐张 `fetch → blob` 写成 `01.jpg` / `02.png`（扩展名按 `blob.type` 与 `wx_fmt` 推断）；用户取消则中止；环境不支持该 API 时退化为逐张下载。单张失败跳过，全部失败才报 `E_DOWNLOAD`。
+- **头部按视图切换**：目录态 `[图集][分享][收起]`，图集态 `[N 张][下载]`，分享图态 `[重写]`，图片态左上统一 `← 返回`。
 
 ## 消息与存储
 
@@ -84,7 +86,7 @@ tests/          vitest + jsdom
 |---|---|---|
 | `WAE_GET_SETTINGS` | content/options → SW | 返回脱敏设置（不含 key 明文） |
 | `WAE_SAVE_SETTINGS` | options → SW | 校验 baseURL（必须 https）、模型名 |
-| `WAE_GENERATE_SUMMARY` | content → SW | 传 url/title/text，返回摘要与是否命中缓存 |
+| `WAE_GENERATE_SUMMARY` | content → SW | 传 url/title/text/`force`，返回摘要与是否命中缓存；`force` 跳过缓存（「重写」用） |
 | `WAE_OPEN_OPTIONS` | content → SW | 打开设置页（内容脚本无法直接打开扩展页） |
 
 存储：`wae.settings`（baseURL / model / apiKey / sidebarEnabled）、`wae.cache.<hash>`（摘要缓存）、`wae.ui.collapsed`（折叠态）。

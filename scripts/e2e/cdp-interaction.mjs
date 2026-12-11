@@ -170,7 +170,8 @@ try {
           hasSrc: !!img.getAttribute('src'),
           imgSize: img.naturalWidth + 'x' + img.naturalHeight,
           backVisible: getComputedStyle(sr.querySelector('.wae-back')).display !== 'none',
-          shareHidden: getComputedStyle(sr.querySelector('.wae-share-btn')).display === 'none',
+          regenerateLabel: sr.querySelector('.wae-regenerate')?.textContent?.trim() ?? '',
+          browseHidden: (() => { const el = sr.querySelector('.wae-browse-actions'); return !el || getComputedStyle(el).display === 'none'; })(),
           actions: Array.from(sr.querySelectorAll('.wae-image-actions .wae-icon-btn')).map((b) => b.textContent.trim()),
         });
       })()`,
@@ -178,6 +179,31 @@ try {
   );
   report.afterShare = afterShare;
   await shot(browser, sid, 'interaction-2-image.png');
+
+  /* 2.5 点「重写」：应以 force 重新生成并换一张海报 */
+  await evaluate(
+    browser,
+    sid,
+    `document.querySelector('[data-wae-root]').shadowRoot.querySelector('.wae-regenerate').click(); true`,
+  );
+  await sleep(1500);
+  const afterRegenerate = JSON.parse(
+    await evaluate(
+      browser,
+      sid,
+      `(() => {
+        const calls = (window.__waeCalls || []).filter((c) => c.type === 'WAE_GENERATE_SUMMARY');
+        const sr = document.querySelector('[data-wae-root]').shadowRoot;
+        return JSON.stringify({
+          calls: calls.length,
+          lastForce: calls.length ? calls[calls.length - 1].force : null,
+          label: sr.querySelector('.wae-regenerate').textContent.trim(),
+          hasSrc: Boolean(sr.querySelector('.wae-frame img').getAttribute('src')),
+        });
+      })()`,
+    ),
+  );
+  report.afterRegenerate = afterRegenerate;
 
   /* 3. 点图片放大 */
   await evaluate(
@@ -302,8 +328,10 @@ try {
           box: items[0] ? (() => { const r = items[0].getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })() : null,
           stage: (() => { const r = sr.querySelector('.wae-stage').getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height) }; })(),
           loaded: items.filter((it) => { const im = it.querySelector('img'); return im && im.getAttribute('src'); }).length,
-          title: sr.querySelector('.wae-view-label')?.textContent ?? '',
-          count: sr.querySelector('.wae-view-count')?.textContent ?? '',
+          count: sr.querySelector('.wae-gallery-count')?.textContent ?? '',
+          hasDownloadAll: Boolean(sr.querySelector('.wae-download-all')),
+          downloadLabel: sr.querySelector('.wae-download-all')?.textContent?.trim() ?? '',
+          browseHidden: (() => { const el = sr.querySelector('.wae-browse-actions'); return !el || getComputedStyle(el).display === 'none'; })(),
         });
       })()`,
     ),
@@ -429,7 +457,7 @@ try {
         const sr = document.querySelector('[data-wae-root]').shadowRoot;
         return JSON.stringify({
           items: sr.querySelectorAll('.wae-gallery-item').length,
-          count: sr.querySelector('.wae-view-count')?.textContent ?? '',
+          count: sr.querySelector('.wae-gallery-count')?.textContent ?? '',
           scrollTopKept: sr.querySelector('.wae-gallery').scrollTop >= 0,
           firstStable: sr.querySelector('.wae-gallery-item img')?.dataset.waeStable === '1',
         });
@@ -535,6 +563,12 @@ try {
     afterShare.slideVisible &&
     afterShare.hasSrc &&
     afterShare.actions.join(',') === '复制,下载' &&
+    afterShare.regenerateLabel === '重写' &&
+    afterShare.browseHidden &&
+    afterRegenerate.calls === 2 &&
+    afterRegenerate.lastForce === true &&
+    afterRegenerate.label === '重写' &&
+    afterRegenerate.hasSrc &&
     afterZoom.hasZoom &&
     afterZoomClose.zoomGone &&
     !afterBack.imageMode &&
@@ -554,8 +588,10 @@ try {
     galleryView.box.h > 80 &&
     Math.abs(galleryView.box.w - galleryView.box.h) <= 6 &&
     galleryView.stage.h > 200 &&
-    galleryView.title === '图集' &&
     galleryView.count === '12 张' &&
+    galleryView.hasDownloadAll &&
+    galleryView.downloadLabel === '下载' &&
+    galleryView.browseHidden &&
     galleryView.loaded > 0 &&
     galleryView.loaded < 12 &&
     afterScroll.loaded === 12 &&

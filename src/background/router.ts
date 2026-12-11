@@ -98,7 +98,7 @@ async function generateSummary(
   const settings = await readSettings(chromeStore);
   const hashed = cacheKey(request.url, settings.model, PROMPT_VERSION);
 
-  const cached = await readCacheEntry(chromeStore, hashed);
+  const cached = request.force ? null : await readCacheEntry(chromeStore, hashed);
   if (cached && isFresh(cached, now, PROMPT_VERSION)) {
     return ok<GenerateSummaryData>({
       summary: cached.summary,

@@ -50,6 +50,8 @@ export interface GenerateSummaryRequest {
   text: string;
   /** 文章标题（只用于提示词上下文）。 */
   title: string;
+  /** 跳过缓存、强制重新生成（用户对上一版不满意时）。 */
+  force?: boolean;
 }
 
 export interface PingRequest {

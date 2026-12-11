@@ -261,7 +261,7 @@ function display(element: Element): string {
 }
 
 describe('createPanel：有章节（entries ≥ 3）', () => {
-  it('渲染目录，头部顺序为标题 / 返回 / 操作区，分享按钮紧挨收起', () => {
+  it('渲染目录，头部固定五段：标题 / 返回 / 目录操作区 / 图集操作区 / 分享操作区', () => {
     const { shadow, handle, panel } = mountPanel(3);
     try {
       expect(handle.hasToc()).toBe(true);
@@ -275,34 +275,51 @@ describe('createPanel：有章节（entries ≥ 3）', () => {
       const head = q(shadow, '.wae-head');
       const title = q(head, '.wae-head-title');
       const back = q(head, '.wae-back');
-      const viewTitle = q(head, '.wae-view-title');
-      const actions = q(head, '.wae-head-actions');
-      // 头部固定四段：目录标题 / 返回 / 视图标题 / 操作区。
-      expect(head.children).toHaveLength(4);
-      expect(Array.from(head.children)).toEqual([title, back, viewTitle, actions]);
+      const actions = q(head, '.wae-browse-actions');
+      const galleryActions = q(head, '.wae-gallery-actions');
+      const shareActions = q(head, '.wae-share-actions');
+      // 头部固定五段，顺序与源码 head.append 一致：标题 / 返回 / 目录 / 图集 / 分享操作区。
+      expect(head.children).toHaveLength(5);
+      expect(Array.from(head.children)).toEqual([
+        title,
+        back,
+        actions,
+        galleryActions,
+        shareActions,
+      ]);
       expect(title.textContent).toBe('目录');
-
-      // 视图标题内部顺序：张数在左、视图名在右；目录态整体隐藏。
-      const viewCount = q(viewTitle, '.wae-view-count');
-      const viewLabel = q(viewTitle, '.wae-view-label');
-      expect(Array.from(viewTitle.children)).toEqual([viewCount, viewLabel]);
-      expect(viewCount.textContent).toBe('');
-      expect(viewLabel.textContent).toBe('');
-      expect(display(viewTitle)).toBe('none');
 
       const galleryBtn = q<HTMLButtonElement>(actions, '.wae-gallery-btn');
       const shareBtn = q<HTMLButtonElement>(actions, '.wae-share-btn');
       const toggle = q<HTMLButtonElement>(actions, '.wae-toggle');
-      // 操作区顺序固定：图集 → 分享图 → 收起。
+      // 目录操作区顺序固定：图集 → 分享 → 收起。
       expect(Array.from(actions.children)).toEqual([galleryBtn, shareBtn, toggle]);
       expect(galleryBtn.querySelector('svg')).not.toBeNull();
       expect(galleryBtn.querySelector('span')?.textContent).toBe('图集');
       expect(shareBtn.querySelector('svg')).not.toBeNull();
-      expect(shareBtn.querySelector('span')?.textContent).toBe('分享图');
+      expect(shareBtn.querySelector('span')?.textContent).toBe('分享');
       expect(toggle.previousElementSibling).toBe(shareBtn);
+
+      // 图集操作区：张数在左、下载在右；分享操作区只有「重写」。
+      const galleryCount = q<HTMLElement>(galleryActions, '.wae-gallery-count');
+      const downloadAll = q<HTMLButtonElement>(galleryActions, '.wae-download-all');
+      expect(Array.from(galleryActions.children)).toEqual([galleryCount, downloadAll]);
+      expect(galleryCount.textContent).toBe('');
+      expect(downloadAll.querySelector('svg')).not.toBeNull();
+      expect(downloadAll.querySelector('span')?.textContent).toBe('下载');
+
+      const regenerate = q<HTMLButtonElement>(shareActions, '.wae-regenerate');
+      expect(Array.from(shareActions.children)).toEqual([regenerate]);
+      expect(regenerate.querySelector('svg')).not.toBeNull();
+      expect(regenerate.querySelector('span')?.textContent).toBe('重写');
 
       expect(panel.dataset.view).toBe('toc');
       expect(display(back)).toBe('none');
+      expect(display(title)).not.toBe('none');
+      expect(display(actions)).toBe('flex');
+      // 目录态只显示目录操作区；两个图片态的按钮仍在 DOM 里，但不可见。
+      expect(display(galleryActions)).toBe('none');
+      expect(display(shareActions)).toBe('none');
       expect(display(shareBtn)).not.toBe('none');
       expect(display(galleryBtn)).not.toBe('none');
       // 无章节模式专用的 dock 容器在有章节时隐藏，避免出现第二个可交互入口。
@@ -370,12 +387,13 @@ describe('createPanel：有章节（entries ≥ 3）', () => {
         'blob:mock-svg',
       );
       expect(display(q(shadow, '.wae-back'))).not.toBe('none');
-      // 图片态头部换成「返回 + 视图标题」，操作区整体隐藏（按钮仍在 DOM 中）。
+      // 图片态：目录标题与目录操作区让位给「返回 + 分享操作区」，图集操作区不参与。
       expect(panel.classList.contains('wae-image-mode')).toBe(true);
-      expect(q(shadow, '.wae-view-label').textContent).toBe('分享图');
-      expect(q(shadow, '.wae-view-count').textContent).toBe('');
-      expect(display(q(shadow, '.wae-view-title'))).not.toBe('none');
-      expect(display(q(shadow, '.wae-head-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-head-title'))).toBe('none');
+      expect(display(q(shadow, '.wae-browse-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-share-actions'))).toBe('flex');
+      expect(display(q(shadow, '.wae-gallery-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-regenerate'))).not.toBe('none');
       expect(panel.contains(shareBtn)).toBe(true);
       expect(sendMessage).toHaveBeenCalledTimes(1);
       expect(sendMessage).toHaveBeenCalledWith(
@@ -392,8 +410,10 @@ describe('createPanel：有章节（entries ≥ 3）', () => {
       expect(panel.classList.contains('wae-image-mode')).toBe(false);
       expect(stage.classList.contains('wae-visible')).toBe(false);
       expect(display(q(shadow, '.wae-back'))).toBe('none');
-      expect(display(q(shadow, '.wae-view-title'))).toBe('none');
-      expect(display(q(shadow, '.wae-head-actions'))).not.toBe('none');
+      expect(display(q(shadow, '.wae-head-title'))).not.toBe('none');
+      expect(display(q(shadow, '.wae-browse-actions'))).toBe('flex');
+      expect(display(q(shadow, '.wae-share-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-gallery-actions'))).toBe('none');
       expect(display(shareBtn)).not.toBe('none');
       expect(panel.hidden).toBe(false);
     } finally {
@@ -507,7 +527,8 @@ describe('createPanel：有章节（entries ≥ 3）', () => {
       resolveSend?.(successResponse);
       await vi.waitFor(() => expect(panel.classList.contains('wae-image-mode')).toBe(true));
       expect(shareBtn.disabled).toBe(false);
-      expect(shareBtn.querySelector('span')?.textContent).toBe('分享图');
+      // 忙碌结束必须回到入口文案「分享」——与初始渲染一致，不能变回旧的「分享图」。
+      expect(shareBtn.querySelector('span')?.textContent).toBe('分享');
     } finally {
       handle.destroy();
     }
@@ -526,6 +547,57 @@ describe('createPanel：有章节（entries ≥ 3）', () => {
       shareBtn.click();
       await vi.waitFor(() => expect(panel.classList.contains('wae-image-mode')).toBe(true));
       expect(sendMessage).toHaveBeenCalledTimes(1);
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('点重写强制重新生成：payload 带 force: true，忙碌期间「生成中」，完成后换新海报', async () => {
+    const { shadow, handle, panel } = mountPanel(3);
+    let releaseSecond: ((value: unknown) => void) | undefined;
+    try {
+      q<HTMLButtonElement>(shadow, '.wae-share-btn').click();
+      await vi.waitFor(() => expect(panel.dataset.view).toBe('share'));
+
+      // 首次生成不是重写：不能带 force，否则每次分享都绕过缓存。
+      const firstPayload = sendMessage.mock.calls[0][0] as { type: string; force?: boolean };
+      expect(firstPayload.type).toBe(MSG.GENERATE_SUMMARY);
+      expect(firstPayload.force ?? false).toBe(false);
+      expect(rasterizePoster).toHaveBeenCalledTimes(1);
+      expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalledTimes(2);
+
+      // 第二次请求挂起，才能在「生成中」这一刻断言按钮状态。
+      sendMessage.mockImplementationOnce(
+        () =>
+          new Promise((resolve) => {
+            releaseSecond = resolve;
+          }),
+      );
+      const regenerate = q<HTMLButtonElement>(shadow, '.wae-regenerate');
+      regenerate.click();
+
+      await vi.waitFor(() => expect(sendMessage).toHaveBeenCalledTimes(2));
+      expect(regenerate.disabled).toBe(true);
+      expect(regenerate.querySelector('span')?.textContent).toBe('生成中');
+
+      const secondPayload = sendMessage.mock.calls[1][0] as { type: string; force?: boolean };
+      expect(secondPayload.type).toBe(MSG.GENERATE_SUMMARY);
+      // 重写必须绕过缓存，否则拿回来的还是上一版观点。
+      expect(secondPayload.force).toBe(true);
+
+      releaseSecond?.(successResponse);
+      await vi.waitFor(() => expect(regenerate.disabled).toBe(false));
+      expect(regenerate.querySelector('span')?.textContent).toBe('重写');
+      // 旧海报随新摘要一起作废：两个 object URL 被回收，再光栅化一张新海报挂回 frame。
+      expect(vi.mocked(URL.revokeObjectURL)).toHaveBeenCalledTimes(2);
+      expect(rasterizePoster).toHaveBeenCalledTimes(2);
+      expect(animatedPosterSvg).toHaveBeenCalledTimes(2);
+      expect(vi.mocked(URL.createObjectURL)).toHaveBeenCalledTimes(4);
+      expect(panel.dataset.view).toBe('share');
+      expect(q<HTMLImageElement>(shadow, '.wae-frame img').getAttribute('src')).toBe(
+        'blob:mock-svg',
+      );
+      expect(q(shadow, '.wae-error').hidden).toBe(true);
     } finally {
       handle.destroy();
     }
@@ -781,28 +853,29 @@ describe('createPanel：文章图集', () => {
     }
   });
 
-  it('进入图集头部显示「N 张 / 图集」，返回后视图标题隐藏', () => {
+  it('进入图集头部显示「N 张」与「下载」，目录操作区隐藏', () => {
     vi.mocked(extractArticleImages).mockReturnValue(galleryImages);
     const { shadow, handle, panel } = mountPanel(3);
     try {
       q<HTMLButtonElement>(shadow, '.wae-gallery-btn').click();
 
-      const viewTitle = q(shadow, '.wae-view-title');
-      const viewCount = q(viewTitle, '.wae-view-count');
-      const viewLabel = q(viewTitle, '.wae-view-label');
-      expect(Array.from(viewTitle.children)).toEqual([viewCount, viewLabel]);
-      expect(viewLabel.textContent).toBe('图集');
-      expect(viewCount.textContent).toBe(`${galleryImages.length} 张`);
-      expect(display(viewTitle)).not.toBe('none');
-      // 图片态：目录标题与操作区让位给「返回 + 视图标题」。
+      const galleryActions = q(shadow, '.wae-gallery-actions');
+      const count = q(galleryActions, '.wae-gallery-count');
+      const downloadAll = q<HTMLButtonElement>(galleryActions, '.wae-download-all');
+      expect(count.textContent).toBe(`${galleryImages.length} 张`);
+      expect(downloadAll.querySelector('span')?.textContent).toBe('下载');
+      expect(display(galleryActions)).toBe('flex');
+      // 图集态：目录标题 / 目录操作区 / 分享操作区都让位给「← 返回 + 张数 + 下载」。
       expect(display(q(shadow, '.wae-head-title'))).toBe('none');
-      expect(display(q(shadow, '.wae-head-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-browse-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-share-actions'))).toBe('none');
+      expect(display(q(shadow, '.wae-back'))).not.toBe('none');
 
       q<HTMLButtonElement>(shadow, '.wae-back').click();
       expect(panel.dataset.view).toBe('toc');
-      expect(display(viewTitle)).toBe('none');
+      expect(display(galleryActions)).toBe('none');
       expect(display(q(shadow, '.wae-head-title'))).not.toBe('none');
-      expect(display(q(shadow, '.wae-head-actions'))).not.toBe('none');
+      expect(display(q(shadow, '.wae-browse-actions'))).not.toBe('none');
       expect(display(q(shadow, '.wae-back'))).toBe('none');
     } finally {
       handle.destroy();
@@ -972,6 +1045,240 @@ describe('createPanel：文章图集', () => {
   });
 });
 
+describe('createPanel：图集批量下载', () => {
+  /** fetch 替身：ok + blob 的最小响应形状，blob.type 是扩展名推断的输入之一。 */
+  const blobResponse = (type: string) => ({
+    ok: true,
+    blob: async () => new Blob(['x'], { type }),
+  });
+
+  /** 每条图链路是串行的 fetch → blob → 写文件/下载；把微任务队列跑空即可，不依赖计时。 */
+  async function settle(): Promise<void> {
+    for (let index = 0; index < 40; index += 1) await Promise.resolve();
+  }
+
+  const downloadAllBtn = (shadow: ShadowRoot): HTMLButtonElement =>
+    q<HTMLButtonElement>(shadow, '.wae-download-all');
+  const downloadLabel = (shadow: ShadowRoot): string =>
+    downloadAllBtn(shadow).querySelector('span')?.textContent ?? '';
+
+  const openGallery = (shadow: ShadowRoot): void => {
+    q<HTMLButtonElement>(shadow, '.wae-gallery-btn').click();
+  };
+
+  beforeEach(() => {
+    // 只接管下载反馈用的 setTimeout（1.6s 后恢复文案）。
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  it('无目录选择器时逐张 fetch → downloadBlob，文件名从 01 编号，结束后恢复「下载」', async () => {
+    vi.mocked(extractArticleImages).mockReturnValue(galleryImages);
+    const fetchMock = vi.fn(async (_src: string) => blobResponse('image/png'));
+    vi.stubGlobal('fetch', fetchMock);
+    // 显式去掉 File System Access API，走逐张下载回退分支。
+    vi.stubGlobal('showDirectoryPicker', undefined);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      const button = downloadAllBtn(shadow);
+      button.click();
+
+      // 请求还没回来就进入忙碌态：禁止重复点击，文案「下载中」。
+      expect(button.disabled).toBe(true);
+      expect(downloadLabel(shadow)).toBe('下载中');
+
+      await settle();
+
+      // 每张图各请求一次，顺序与图集一致。
+      expect(fetchMock).toHaveBeenCalledTimes(galleryImages.length);
+      expect(fetchMock.mock.calls.map(([src]) => src)).toEqual(
+        galleryImages.map((image) => image.src),
+      );
+      expect(vi.mocked(downloadBlob)).toHaveBeenCalledTimes(galleryImages.length);
+      expect(vi.mocked(downloadBlob).mock.calls.map(([, name]) => name)).toEqual([
+        '公众号图集-01.png',
+        '公众号图集-02.png',
+        '公众号图集-03.png',
+        '公众号图集-04.png',
+      ]);
+
+      expect(button.disabled).toBe(false);
+      expect(downloadLabel(shadow)).toBe('已存4');
+      // 短暂反馈结束后回到入口文案。
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(downloadLabel(shadow)).toBe('下载');
+      expect(q(shadow, '.wae-error').hidden).toBe(true);
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('有目录选择器时写入所选目录，文件名按 blob 类型推断扩展名', async () => {
+    const images = galleryImages.slice(0, 3);
+    vi.mocked(extractArticleImages).mockReturnValue(images);
+    const types = ['image/png', 'image/webp', 'image/jpeg'];
+    let call = 0;
+    const fetchMock = vi.fn(async () => blobResponse(types[call++]));
+    vi.stubGlobal('fetch', fetchMock);
+
+    const files = new Map<string, Blob>();
+    const getFileHandle = vi.fn(async (name: string) => ({
+      createWritable: async () => ({
+        write: async (data: Blob) => {
+          files.set(name, data);
+        },
+        close: async () => undefined,
+      }),
+    }));
+    const picker = vi.fn(async () => ({ getFileHandle }));
+    vi.stubGlobal('showDirectoryPicker', picker);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      downloadAllBtn(shadow).click();
+      await settle();
+
+      expect(picker).toHaveBeenCalledTimes(1);
+      expect(picker).toHaveBeenCalledWith({ mode: 'readwrite' });
+      expect(Array.from(files.keys())).toEqual(['01.png', '02.webp', '03.jpg']);
+      expect(files.get('01.png')?.type).toBe('image/png');
+      expect(files.get('02.webp')?.type).toBe('image/webp');
+      expect(getFileHandle.mock.calls.map(([name]) => name)).toEqual([
+        '01.png',
+        '02.webp',
+        '03.jpg',
+      ]);
+      // 写进目录后不再逐张弹浏览器下载。
+      expect(downloadBlob).not.toHaveBeenCalled();
+      expect(downloadLabel(shadow)).toBe('已存3');
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('用户取消目录选择：直接中止，不退回逐张下载', async () => {
+    vi.mocked(extractArticleImages).mockReturnValue(galleryImages);
+    const fetchMock = vi.fn(async () => blobResponse('image/png'));
+    vi.stubGlobal('fetch', fetchMock);
+    // 用户点「取消」时 picker 以 AbortError 拒绝。
+    const picker = vi.fn(async () => {
+      throw new Error('AbortError');
+    });
+    vi.stubGlobal('showDirectoryPicker', picker);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      const button = downloadAllBtn(shadow);
+      button.click();
+      expect(button.disabled).toBe(true);
+      expect(downloadLabel(shadow)).toBe('下载中');
+
+      await settle();
+
+      expect(picker).toHaveBeenCalledTimes(1);
+      // 取消不等于「没有 File System API」：绝不能退回逐张弹下载。
+      expect(fetchMock).not.toHaveBeenCalled();
+      expect(downloadBlob).not.toHaveBeenCalled();
+      // 中止后按钮必须恢复可点，文案回到「下载」，且不该报错。
+      expect(button.disabled).toBe(false);
+      expect(downloadLabel(shadow)).toBe('下载');
+      expect(q(shadow, '.wae-error').hidden).toBe(true);
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('一张都没成功时显示「图片下载失败」错误条，按钮恢复可用', async () => {
+    vi.mocked(extractArticleImages).mockReturnValue(galleryImages);
+    const fetchMock = vi.fn(async () => ({ ok: false }));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('showDirectoryPicker', undefined);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      const button = downloadAllBtn(shadow);
+      button.click();
+      await settle();
+
+      expect(fetchMock).toHaveBeenCalledTimes(galleryImages.length);
+      expect(downloadBlob).not.toHaveBeenCalled();
+
+      const errorBox = q(shadow, '.wae-error');
+      expect(errorBox.hidden).toBe(false);
+      expect(display(errorBox)).not.toBe('none');
+      expect(errorBox.textContent).toContain('图片下载失败，请稍后重试。');
+
+      expect(button.disabled).toBe(false);
+      await vi.advanceTimersByTimeAsync(1600);
+      expect(downloadLabel(shadow)).toBe('下载');
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('单张失败被忽略：其余继续下载，只统计成功张数且不报错', async () => {
+    vi.mocked(extractArticleImages).mockReturnValue(galleryImages);
+    let call = 0;
+    const fetchMock = vi.fn(async () => {
+      const current = call++;
+      return current === 1 ? { ok: false } : blobResponse('image/png');
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('showDirectoryPicker', undefined);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      downloadAllBtn(shadow).click();
+      await settle();
+
+      // 坏的那张只是少存一张，后面的图片仍要继续。
+      expect(fetchMock).toHaveBeenCalledTimes(galleryImages.length);
+      expect(vi.mocked(downloadBlob)).toHaveBeenCalledTimes(galleryImages.length - 1);
+      expect(downloadLabel(shadow)).toBe('已存3');
+      expect(q(shadow, '.wae-error').hidden).toBe(true);
+    } finally {
+      handle.destroy();
+    }
+  });
+
+  it('blob 类型缺失时按 URL 的 wx_fmt 推断扩展名', async () => {
+    const urlImages: ArticleImage[] = [
+      { src: 'https://mmbiz.qpic.cn/a?wx_fmt=png', alt: '' },
+      { src: 'https://mmbiz.qpic.cn/b?wx_fmt=webp', alt: '' },
+      { src: 'https://mmbiz.qpic.cn/c?wx_fmt=jpeg', alt: '' },
+    ];
+    vi.mocked(extractArticleImages).mockReturnValue(urlImages);
+    const fetchMock = vi.fn(async () => blobResponse(''));
+    vi.stubGlobal('fetch', fetchMock);
+    vi.stubGlobal('showDirectoryPicker', undefined);
+
+    const { shadow, handle } = mountPanel(3);
+    try {
+      openGallery(shadow);
+      downloadAllBtn(shadow).click();
+      await settle();
+
+      expect(vi.mocked(downloadBlob).mock.calls.map(([, name]) => name)).toEqual([
+        '公众号图集-01.png',
+        '公众号图集-02.webp',
+        // jpeg 无专用分支：与拿不到类型时一样退化为 jpg。
+        '公众号图集-03.jpg',
+      ]);
+    } finally {
+      handle.destroy();
+    }
+  });
+});
+
 describe('createPanel：分享图光栅化失败', () => {
   it.each([
     ['render-timeout', '分享图渲染超时，请重试。'],
@@ -988,9 +1295,9 @@ describe('createPanel：分享图光栅化失败', () => {
       expect(errorBox.textContent).toContain(expected);
       expect(panel.classList.contains('wae-image-mode')).toBe(false);
       expect(q<HTMLImageElement>(shadow, '.wae-frame img').hasAttribute('src')).toBe(false);
-      // 失败后必须解除 busy，否则用户永远点不了第二次。
+      // 失败后必须解除 busy，否则用户永远点不了第二次；文案回到入口的「分享」。
       expect(shareBtn.disabled).toBe(false);
-      expect(shareBtn.querySelector('span')?.textContent).toBe('分享图');
+      expect(shareBtn.querySelector('span')?.textContent).toBe('分享');
       expect(q(errorBox, '.wae-link').textContent).toBe('重试');
 
       // 摘要已拿到，重试只需重新光栅化：不会再请求背景页。
@@ -1033,7 +1340,7 @@ describe('createPanel：图集跟随页面懒加载补充', () => {
   const galleryImagesIn = (shadow: ShadowRoot): HTMLImageElement[] =>
     Array.from(shadow.querySelectorAll<HTMLImageElement>('.wae-gallery-item img'));
   const viewCount = (shadow: ShadowRoot): string =>
-    q(shadow, '.wae-view-count').textContent ?? '';
+    q(shadow, '.wae-gallery-count').textContent ?? '';
 
   /**
    * jsdom 不会在 replaceChildren 清空内容时把 scrollTop 夹回 0。增量更新本身不重建、
