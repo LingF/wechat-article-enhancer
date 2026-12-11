@@ -1,0 +1,62 @@
+{
+  "name": "wechat-article-enhancer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Chrome MV3 extension: 公众号文章侧边栏章节导航 + LLM 核心观点分享图",
+  "engines": {
+    "node": ">=22.15"
+  },
+  "scripts": {
+    "build": "vite build && vite build -c vite.content.config.ts && vite build -c vite.background.config.ts && node scripts/verify-dist.mjs",
+    "build:pages": "vite build",
+    "build:content": "vite build -c vite.content.config.ts",
+    "build:bg": "vite build -c vite.background.config.ts",
+    "typecheck": "vue-tsc --noEmit -p tsconfig.json",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "icons": "node scripts/make-icons.mjs",
+    "verify": "node scripts/verify-dist.mjs",
+    "e2e:build": "node scripts/e2e/build-e2e-dist.mjs",
+    "e2e:serve": "node scripts/e2e/http-server.mjs",
+    "e2e:verify": "node scripts/e2e/cdp-verify.mjs",
+    "e2e:interact": "node scripts/e2e/cdp-interaction.mjs",
+    "e2e:canvas": "node scripts/e2e/canvas-stats.mjs",
+    "e2e:anim": "node scripts/e2e/anim-check.mjs",
+    "e2e:consistency": "node scripts/e2e/svg-consistency.mjs",
+    "dev:blocks": "node scripts/dev/inspect-blocks.mjs"
+  },
+  "dependencies": {
+    "qrcode-generator": "^2.0.4",
+    "vue": "3.5.45"
+  },
+  "devDependencies": {
+    "@types/chrome": "0.3.7",
+    "@types/node": "26.6.6",
+    "@vitejs/plugin-vue": "6.0.11",
+    "jsdom": "31.0.1",
+    "typescript": "5.9.3",
+    "vite": "7.3.8",
+    "vitest": "4.1.12",
+    "vue-tsc": "3.3.14"
+  },
+  "license": "MIT",
+  "author": "LingF",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/LingF/wechat-article-enhancer.git"
+  },
+  "homepage": "https://github.com/LingF/wechat-article-enhancer#readme",
+  "bugs": {
+    "url": "https://github.com/LingF/wechat-article-enhancer/issues"
+  },
+  "keywords": [
+    "chrome-extension",
+    "manifest-v3",
+    "wechat",
+    "mp-weixin",
+    "toc",
+    "svg",
+    "share-image"
+  ]
+}

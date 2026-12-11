@@ -1,0 +1,7 @@
+node_modules/
+dist/
+.e2e-dist/
+.npm-cache/
+vendor/
+*.log
+.DS_Store
